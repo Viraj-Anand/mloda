@@ -889,6 +889,8 @@ def _with_escaped(literals: frozenset[str]) -> frozenset[str]:
 def _literal_spans(text: str, literals: Iterable[str]) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     for literal in literals:
+        if not literal:
+            continue
         start = 0
         while True:
             index = text.find(literal, start)

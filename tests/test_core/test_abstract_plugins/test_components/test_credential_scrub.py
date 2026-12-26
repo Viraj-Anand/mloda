@@ -4450,3 +4450,10 @@ class TestRedactException:
         assert caught.__context__ is raised[0].__context__
         assert caught.__context__ is not raised[0]
         assert _LITERAL not in "".join(traceback.format_exception(caught))
+
+
+def test_mask_literals_ignores_empty_literal() -> None:
+    from mloda.core.abstract_plugins.components.credential_scrub import mask_literals
+
+    assert mask_literals("abc", [""]) == "abc"
+    assert mask_literals("abc secret1!", ["", "secret1!"]) == "abc ***"
