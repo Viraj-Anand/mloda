@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 from mloda_plugins.compute_framework.base_implementations.duckdb import duckdb_type_semantics
@@ -191,6 +192,8 @@ class DuckDBFramework(ComputeFramework):
             selected_feature_names, column_names, ordering=column_ordering, request_feature_order=request_feature_order
         )
         return data.select(*list(_selected_feature_names))
+
+    _repeat_rename = re.compile(r"(.+)_\d+")
 
     @classmethod
     def _column_list(cls, data: Any) -> Sequence[str]:

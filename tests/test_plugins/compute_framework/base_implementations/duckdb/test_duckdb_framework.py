@@ -334,6 +334,36 @@ class TestDuckDBSeedSuite(SeedSuite):
 class TestDuckDBHeldColumnSuite(HeldColumnSuite):
     adapter_class = DuckDBAdapter
 
+    @staticmethod
+    def _group(sql: str) -> Any:
+        from mloda.provider import FeatureGroup
+
+        class _ProjectingGroup(FeatureGroup):
+            @classmethod
+            def calculate_feature(cls, data: Any, features: Any) -> Any:
+                return data.project(sql).project("*, x AS y")
+
+        return _ProjectingGroup
+
+    def _run_projecting(self, framework_instance: Any, sql: str, *names: str) -> Any:
+        from mloda.core.abstract_plugins.components.feature_set import FeatureSet
+        from mloda.user import Feature
+
+        data = DuckdbRelation.from_dict(framework_instance.framework_connection_object, {"x": [5, 6], "a": [1, 2]})
+        group = self._group(sql)
+        framework_instance.run_calculation(group, FeatureSet([Feature(n) for n in names]), location=None, data=data)
+
+    def test_repeat_followed_by_another_operation_is_refused(self, framework_instance: Any) -> None:
+        from mloda.core.abstract_plugins.column_collision_error import ColumnCollisionError
+
+        with pytest.raises(ColumnCollisionError) as raised:
+            self._run_projecting(framework_instance, "*, x AS a", "a")
+
+        assert raised.value.reason == "held_column"
+
+    def test_own_renamed_looking_column_is_not_blamed(self, framework_instance: Any) -> None:
+        self._run_projecting(framework_instance, "*, x AS a_1", "a_1")
+
 
 from mloda._testing.compute_framework.connection_suite import ConnectionPickSuite  # noqa: E402
 from unittest.mock import patch  # noqa: E402

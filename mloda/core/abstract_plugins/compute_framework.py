@@ -2,6 +2,7 @@ import contextlib
 import contextvars
 import functools
 import pickle  # nosec B403
+import re
 import time
 from abc import ABC
 from collections import Counter
@@ -595,6 +596,9 @@ class ComputeFramework(ABC):
         expected = cls.expected_data_framework()
         return isinstance(neutral, type) and isinstance(expected, type) and issubclass(neutral, expected)
 
+    _repeat_rename: ClassVar[re.Pattern[str] | None] = None
+    """Set where a later operation renames a repeated column to `name_N` (group 1 is the name)."""
+
     @classmethod
     def _column_list(cls, data: Any) -> Sequence[str] | None:
         """Names of native `data` in order, repeats included; None means no repeat check."""
@@ -768,7 +772,14 @@ class ComputeFramework(ABC):
         if not input_columns:
             return
         held = Counter(input_columns)
-        for column, count in Counter(self._held_check_names(data)).items():
+        own = {str(n) for n in names}
+        output: Counter[str] = Counter()
+        for column in self._held_check_names(data):
+            # a later operation renames a repeat to `name_N`; a new column that is not the step's own is that repeat
+            base = self._repeat_rename.fullmatch(column) if self._repeat_rename else None
+            name = base[1] if base else column
+            output[name if base and column not in held and column not in own and held[name] > 0 else column] += 1
+        for column, count in output.items():
             if not 0 < held[column] < count:
                 continue
             for name in sorted(str(n) for n in names):
