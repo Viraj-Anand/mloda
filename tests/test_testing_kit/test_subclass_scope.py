@@ -1310,3 +1310,43 @@ def test_assert_sibling_scope_raises_for_a_broken_family() -> None:
     with pytest.raises(pytest.fail.Exception) as excinfo:
         assert_sibling_scope(parent, siblings, "backend")
     assert "steals:" in str(excinfo.value)
+
+
+def _runtime_pair(seen: list[bool]) -> Pair:
+    class RtParent(FeatureGroup):
+        PROPERTY_MAPPING = {"rt": PropertySpec("Runtime.", allowed_values=("a", "b"), default=None, runtime=True)}
+
+        @classmethod
+        def feature_names_supported(cls) -> set[str]:
+            return {"rt_a"}
+
+        @classmethod
+        def match_feature_group_criteria(
+            cls, feature_name: Any, options: Options, data_access_collection: Any = None
+        ) -> bool:
+            seen.append("rt" in options.group)
+            return str(feature_name) == "rt_a"
+
+    class RtChild(RtParent):
+        @classmethod
+        def match_feature_group_criteria(
+            cls, feature_name: Any, options: Options, data_access_collection: Any = None
+        ) -> bool:
+            return "variant" in options.group and str(feature_name) == "rt_a"
+
+    return RtParent, RtChild
+
+
+def test_optional_runtime_key_is_probed_in_context_not_group() -> None:
+    seen: list[bool] = []
+    parent, sub = _runtime_pair(seen)
+    check_subclass_scope(sub, parent, SELECTING, requests=["rt_a"])
+    assert seen and not any(seen)
+
+
+def test_selecting_with_a_runtime_key_in_group_fails() -> None:
+    parent, sub = _runtime_pair([])
+    result = check_subclass_scope(sub, parent, Options(group={"variant": "x", "rt": "a"}), requests=["rt_a"])
+    assert any(f.startswith("options:") and "'rt' is a runtime parameter" in f for f in result.failures), (
+        result.failures
+    )

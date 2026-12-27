@@ -12,6 +12,7 @@ from mloda._testing.feature_group_shape import (
     _base_options,
     _cell_same,
     _first_value,
+    _group_runtime_key_problem,
     _name_bound_keys,
     _availability_reason,
     _input_problems,
@@ -33,7 +34,7 @@ from mloda.core.abstract_plugins.components.feature import Feature
 from mloda.core.abstract_plugins.components.feature_chainer.feature_chain_parser import FeatureChainParser
 from mloda.core.abstract_plugins.components.options import Options
 from mloda.core.abstract_plugins.components.default_options_key import DefaultOptionKeys
-from mloda.core.abstract_plugins.components.property_spec import PropertySpec
+from mloda.core.abstract_plugins.components.property_spec import PropertySpec, runtime_parameter_keys
 from mloda.core.abstract_plugins.components.utils import is_nominal_subclass, safe_field_with_error
 from mloda.core.abstract_plugins.feature_group import FeatureGroup
 from mloda.core.abstract_plugins.implementation import Implementation
@@ -72,13 +73,16 @@ def _optional_probes(
     parent: type[FeatureGroup], base: Options, keys: set[str], bound: frozenset[str] = frozenset()
 ) -> list[tuple[str, Options]]:
     taken = {*base.group, *base.context, *keys, *bound}
+    runtime = runtime_parameter_keys(parent)
     probes = []
     for key, spec in (parent.PROPERTY_MAPPING or {}).items():
         if key in taken or not isinstance(spec, PropertySpec):
             continue
         value = _first_value(parent, key, spec)
         if value is not None:
-            probes.append((key, Options(group={**base.group, key: value}, context=dict(base.context))))
+            section = {"group": dict(base.group), "context": dict(base.context)}
+            section["context" if key in runtime else "group"][key] = value
+            probes.append((key, Options(**section)))
     return probes
 
 
@@ -390,6 +394,9 @@ def _run(
     base = _base_options(parent, bound)
     if base is None:
         return ["setup: cannot build a request for the parent; declare allowed_values or default"]
+    problem = _group_runtime_key_problem(subclass, "selecting", selecting)
+    if problem is not None:
+        return [problem]
     present = sorted({*selecting.group, *selecting.context} & {*base.group, *base.context})
     if present:
         return [f"setup: selecting keys {present} are already in the base options and would mask a steal"]
