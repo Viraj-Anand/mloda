@@ -45,7 +45,12 @@ from mloda.core.abstract_plugins.components.match_rejection import CoreDeclineCo
 from mloda.core.abstract_plugins.components.input_data.source_feature_group import SourceFeatureGroup
 from mloda.core.abstract_plugins.components.options import Options
 from mloda.core.abstract_plugins.components.parallelization_modes import ParallelizationMode
-from mloda.core.abstract_plugins.components.property_spec import PropertySpec, is_no_default, runtime_parameter_keys
+from mloda.core.abstract_plugins.components.property_spec import (
+    PropertySpec,
+    group_only_keys,
+    is_no_default,
+    runtime_parameter_keys,
+)
 from mloda.core.abstract_plugins.components.utils import is_nominal_subclass, safe_field_with_error
 from mloda.core.abstract_plugins.feature_group import FeatureGroup
 from mloda.core.abstract_plugins.implementation import (
@@ -1281,6 +1286,19 @@ def _group_runtime_key_problem(cls: type[FeatureGroup], label: str, options: Opt
     )
 
 
+def _group_only_context_problem(cls: type[FeatureGroup], label: str, options: Options | None) -> str | None:
+    """Engine intake refuses a group-only key in context; names the first one in options, else None."""
+    if options is None:
+        return None
+    key = next((k for k in sorted(group_only_keys(cls)) if k in options.context), None)
+    if key is None:
+        return None
+    return (
+        f"options: '{key}' is group-only for {cls.__name__} and must be a group option in {label}, "
+        "not a context option"
+    )
+
+
 class _Resolved(NamedTuple):
     problem: str | None
     requested: list[str] | None
@@ -1300,8 +1318,11 @@ def _resolve(
     requested = None if requests is None else list(requests)
     if requested is not None and not requested:
         return _Resolved("names: no requests to check", requested, {}, None)
-    runtime_problem = _group_runtime_key_problem(cls, "base_options", base_options) or _group_runtime_key_problem(
-        cls, "twin_options", twin_options
+    runtime_problem = (
+        _group_runtime_key_problem(cls, "base_options", base_options)
+        or _group_runtime_key_problem(cls, "twin_options", twin_options)
+        or _group_only_context_problem(cls, "base_options", base_options)
+        or _group_only_context_problem(cls, "twin_options", twin_options)
     )
     if runtime_problem is not None:
         return _Resolved(runtime_problem, requested, {}, None)

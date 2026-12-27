@@ -1820,6 +1820,24 @@ def test_a_runtime_key_in_group_fails(which: str, argument: str, with_data: bool
     ), result.failures
 
 
+@pytest.mark.parametrize(
+    ("which", "argument", "with_data"),
+    [("shape", "base_options", True), ("shape", "twin_options", False), ("result_types", "base_options", True)],
+    ids=["base_options", "twin_options_without_input_data", "result_types"],
+)
+def test_a_group_only_key_in_context_fails(which: str, argument: str, with_data: bool) -> None:
+    class GroupOnlyGroup(make_runtime_group([])):  # type: ignore[misc]
+        PROPERTY_MAPPING = {"rp_go": property_spec("Group only.", default="g", context=False, group_only=True)}
+
+    kwargs: dict[str, Any] = {argument: Options(context={"rp_go": "x"})}
+    if with_data:
+        kwargs["input_data"] = _toy_data()
+    result = _checker(which)(GroupOnlyGroup, **kwargs)
+    assert any(
+        f.startswith("options:") and "'rp_go' is group-only" in f and argument in f for f in result.failures
+    ), result.failures
+
+
 def test_the_kit_places_runtime_keys_in_context() -> None:
     class RequiredRuntimeGroup(make_runtime_group([])):  # type: ignore[misc]
         PROPERTY_MAPPING = {
