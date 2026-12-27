@@ -1881,6 +1881,39 @@ def test_the_type_rule_reads_a_part_request_like_the_engine(
     assert fgs._expected_types(group, [requested], Options()) == {requested: expected}
 
 
+def _make_part_request_group(parts: tuple[str, ...] | None) -> type[FeatureGroup]:
+    """Binds kind from the name, declares kind with default "a"; calculate_feature records the kind it reads."""
+    name = "toy_src__shapepart_b"
+    seen: dict[str, Any] = {}
+    bound = make_name_bound_fg("ShapePart", __name__, "shapepart", ("kind",), defaults={"kind": "a"}, seen=seen)
+
+    class PartRequestGroup(bound):  # type: ignore[valid-type, misc]
+        OUTPUT_PARTS = parts
+
+        @classmethod
+        def input_features(cls, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+            assert str(feature_name) == name or cls.split_output_part(str(feature_name)) is None
+            return {Feature("toy_src")}
+
+        @classmethod
+        def calculate_feature(cls, data: Any, features: Any) -> Any:
+            return _double_into(data, name, "toy_src")
+
+    return PartRequestGroup
+
+
+@pytest.mark.parametrize(
+    ("parts", "declared_part"), [(("p",), True), (None, False)], ids=["declared_part", "undeclared_part"]
+)
+def test_a_part_request_on_a_name_pattern_group_is_checked_like_the_engine(
+    parts: tuple[str, ...] | None, declared_part: bool
+) -> None:
+    group = _make_part_request_group(parts)
+    result = check_feature_group_shape(group, Options(), requests=["toy_src__shapepart_b~p"], input_data=_toy_data())
+    names_or_inputs = [f for f in result.failures if f.startswith(("names:", "inputs:"))]
+    assert bool(names_or_inputs) is not declared_part, result.failures
+
+
 def test_run_reading_a_plain_key_as_runtime_parameter_lists_only_runtime_keys() -> None:
     result = check_feature_group_shape(make_runtime_group([], key="rp_plain"), input_data=_toy_data())
     expected = "'rp_plain' is not a declared runtime parameter of this step: ['rp_factor']"

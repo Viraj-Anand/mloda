@@ -85,8 +85,16 @@ def _first_value(cls: type[FeatureGroup], key: str, spec: PropertySpec) -> Any:
     return values[0] if values else None
 
 
+def _engine_name(cls: type[FeatureGroup], name: str, options: Options | None = None) -> str:
+    """The name the engine resolves: a declared `<base>~<part>` request reads as its base, any other name whole."""
+    split = cls.split_output_part(name)
+    declared, _ = safe_field_with_error(lambda: cls.output_parts(split[0], options or Options()) if split else None, None)
+    return split[0] if split and declared is not None else name
+
+
 def _name_bound_keys(cls: type[FeatureGroup], name: str) -> frozenset[str] | None:
     """The option keys the name binds on a mixin group that owns it; None otherwise or when resolving raises."""
+    name = _engine_name(cls, name)
     if not is_nominal_subclass(cls, FeatureChainParserMixin):
         return None
     resolution, _ = safe_field_with_error(lambda: cls.resolve_feature_name(name), None)
@@ -134,7 +142,7 @@ class _Probe(NamedTuple):
 
 
 def _probe(cls: type[FeatureGroup], name: str, options: Options, dac: DataAccessCollection | None = None) -> _Probe:
-    outcome, error = safe_field_with_error(lambda: probe_match_criteria(cls, name, options, dac), None)
+    outcome, error = safe_field_with_error(lambda: probe_match_criteria(cls, name, options, dac, resolve_parts=True), None)
     if outcome is None:
         return _Probe(False, None, error if dac is None or error is None else dac.redact(error))
     return _Probe(outcome.matched, outcome.rejection, None, outcome.written)
@@ -210,7 +218,7 @@ def _check_inputs(cls: type[FeatureGroup], names: list[str], base: Options) -> l
     if cls.input_features is FeatureGroup.input_features:
         return failures
     for name in names:
-        declared, error = safe_field_with_error(lambda: cls.declared_input_features(base, FeatureName(name)), None)
+        declared, error = safe_field_with_error(lambda: cls.declared_input_features(base, FeatureName(_engine_name(cls, name, base))), None)
         if error is not None:
             failures.append(f"inputs: '{name}' input_features raised: {error}")
             continue
@@ -482,7 +490,7 @@ def _run(
         features = FeatureSet()
         features.implementation = _serving_implementation(cls, adapter)
         for name in names:
-            features.add(Feature(name, options=base))
+            features.add(Feature(_engine_name(cls, name, base), options=base))
         features.runtime_parameters = tuple(sorted(runtime_parameter_keys(cls)))
         features.materialize_option_defaults(cls)
         cfw = adapter.compute_framework()(mode=ParallelizationMode.SYNC, children_if_root=frozenset())
@@ -527,7 +535,7 @@ def _declared_inputs(cls: type[FeatureGroup], names: list[str], base: Options) -
         return set()
     found: set[str] = set()
     for name in names:
-        declared, _ = safe_field_with_error(lambda: cls.declared_input_features(base, FeatureName(name)), None)
+        declared, _ = safe_field_with_error(lambda: cls.declared_input_features(base, FeatureName(_engine_name(cls, name, base))), None)
         found |= {str(f.name) for f in declared or ()}
     return found
 
