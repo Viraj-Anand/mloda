@@ -606,6 +606,11 @@ class ComputeFramework(ABC):
         return isinstance(expected, type) and isinstance(data, expected)
 
     @classmethod
+    def _held_name_fold(cls, data: Any) -> Callable[[str], str]:
+        """How the backend compares column names; exact unless a subclass folds case."""
+        return lambda name: name
+
+    @classmethod
     def _held_check_names(cls, data: Any) -> list[str]:
         # None first: a root step must not ask for the expected data framework here
         if data is None or not cls._is_native_frame(data):
@@ -767,19 +772,24 @@ class ComputeFramework(ABC):
         """Refuse a result holding one of the step's columns more often than its input frame did."""
         if not input_columns:
             return
-        held = Counter(input_columns)
-        for column, count in Counter(self._held_check_names(data)).items():
+        fold = self._held_name_fold(data)
+        held = Counter(fold(c) for c in input_columns)
+        spelled = {fold(c): c for c in input_columns}
+        for column, count in Counter(fold(c) for c in self._held_check_names(data)).items():
             if not 0 < held[column] < count:
                 continue
+            held_as = spelled[column]
+            added = next((c for c in self._held_check_names(data) if fold(c) == column and c != held_as), held_as)
             for name in sorted(str(n) for n in names):
-                if column != name and not column.startswith(f"{name}~"):
+                if fold(added) != fold(name) and not fold(added).startswith(f"{fold(name)}~"):
                     continue
                 group = feature_group.get_class_name()
                 source = (held_by or {}).get(name)
+                spellings = f" (as '{held_as}')" if held_as != added else ""
                 raise ColumnCollisionError(
-                    f"Feature group '{group}' added the column '{column}' to its input frame, which already holds it"
-                    f"{f' ({source})' if source else ''}. Replace the column in the returned frame, or return a dict "
-                    "of the group's own columns (this drops the frame's other columns).",
+                    f"Feature group '{group}' added the column '{added}' to its input frame, which already holds it"
+                    f"{spellings}{f' ({source})' if source else ''}. Replace the column in the returned frame, or "
+                    "return a dict of the group's own columns (this drops the frame's other columns).",
                     feature=name,
                     feature_group=group,
                     compute_framework=self.get_class_name(),

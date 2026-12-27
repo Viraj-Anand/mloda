@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 from mloda_plugins.compute_framework.base_implementations.spark import spark_type_semantics
 from mloda.core.abstract_plugins.components.data_types import DataType
@@ -146,6 +146,10 @@ class SparkFramework(ComputeFramework):
             selected_feature_names, column_names, ordering=column_ordering, request_feature_order=request_feature_order
         )
         return data.select(*list(_selected_feature_names))
+
+    @classmethod
+    def _held_name_fold(cls, data: Any) -> Callable[[str], str]:
+        return spark_name_fold(data)
 
     @classmethod
     def _column_list(cls, data: Any) -> Sequence[str]:
