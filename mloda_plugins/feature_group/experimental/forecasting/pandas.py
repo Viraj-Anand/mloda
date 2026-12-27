@@ -309,8 +309,10 @@ class PandasForecasting(Implementation[ForecastingFeatureGroup]):
                 f"Consider using a dataset with more samples."
             )
 
-        # Drop the original source feature and time filter feature
-        X = df_features.drop([in_features, time_filter_feature], axis=1)
+        # Drop the original source feature and time filter feature. The ISO week is not a regressor: on 30/31 Dec
+        # it is 1 while dayofyear is ~365, and the two are otherwise collinear, so an unpenalised fit blows up.
+        # Models saved before this still carry it in feature_names and keep predicting, as it is still computed.
+        X = df_features.drop([in_features, time_filter_feature, "weekofyear"], axis=1)
 
         return X, y
 

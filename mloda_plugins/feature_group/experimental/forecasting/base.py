@@ -126,7 +126,7 @@ class ForecastingFeatureGroup(TimeReferenceMixin, FeatureChainParserMixin, Opera
     - The `time_rule` group option (a mapping of `TimeRule` knobs) sets how horizon steps are computed
     """
 
-    CONTRACT_VERSION = 4
+    CONTRACT_VERSION = 5
 
     # Option keys for forecasting configuration
     ALGORITHM = "algorithm"
