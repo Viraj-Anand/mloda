@@ -54,6 +54,9 @@ def _with_exact_ints(frame: Any, columns: Mapping[Any, Any]) -> Any:
     """Set each column of Python ints and None, as a nullable array so no int rounds through float64."""
     for name, values in columns.items():
         if isinstance(values, (list, tuple)) and name in frame.columns:
+            if not values:
+                frame[name] = frame[name].astype(object)  # pandas types [] as float64; keep it untyped
+                continue
             kinds = set(map(type, values))
             if kinds == {int, type(None)}:
                 ints = [v for v in values if v is not None]

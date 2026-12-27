@@ -80,6 +80,12 @@ class TestPandasDataFrameComputeFramework:
         if dtype in ("Int64", "UInt64"):
             assert type(column.tolist()[0]) is int
 
+    def test_transform_dict_empty_list_is_untyped(self, pd_dataframe: PandasDataFrame) -> None:
+        result = pd_dataframe.transform({"k": [], "t": [], "rv": []}, [])
+
+        assert len(result) == 0
+        assert [str(d) for d in result.dtypes] == ["object"] * 3
+
     def test_append_columns_keeps_int_with_none_exact(self) -> None:
         pdf = PandasDataFrame(mode=ParallelizationMode.SYNC, children_if_root=frozenset())
         data = pd.DataFrame({"a": [1, 2]})
